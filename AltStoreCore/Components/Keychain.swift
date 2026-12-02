@@ -259,13 +259,55 @@ public extension Keychain
     }
 
     /// Remove all persisted credentials and drop the in-memory session cache for an account.
-    func removeCredentials(forAccount accountID: String)
+    ///
+    /// - Parameter keepCertificate: when `true` the PKCS#12 certificate and its password are left in
+    ///   place, mirroring `reset(keepCertificate:)` so "sign out but keep the certificate" behaves
+    ///   the same for per-account storage as it does for the legacy global slots.
+    func removeCredentials(forAccount accountID: String, keepCertificate: Bool = false)
     {
-        for field in ["appleIDEmailAddress", "appleIDPassword", "appleIDAdsid", "appleIDXcodeToken", "signingCertificate", "signingCertificatePassword"]
+        var fields = ["appleIDEmailAddress", "appleIDPassword", "appleIDAdsid", "appleIDXcodeToken"]
+        if !keepCertificate
         {
-            try? self.keychain.remove(self.accountKey(accountID, field))
+            fields += ["signingCertificate", "signingCertificatePassword"]
         }
+
+        for field in fields
+        {
+            self.removeItem(self.accountKey(accountID, field))
+        }
+
         self.clearCachedSession(forAccount: accountID)
+    }
+
+    /// Clear the stored signing certificate for every given account (per-account slots only).
+    ///
+    /// Used by the certificate management screens, which historically cleared only the legacy
+    /// global `signingCertificate` slot and left the per-account copy behind.
+    func clearSigningCertificates(forAccounts accountIDs: [String])
+    {
+        for accountID in accountIDs
+        {
+            self.set(nil as Data?, accountID, "signingCertificate")
+            self.set(nil as String?, accountID, "signingCertificatePassword")
+        }
+    }
+
+    /// Remove a keychain entry, logging (instead of silently swallowing) real failures.
+    ///
+    /// The common "already absent" case (`errSecItemNotFound`, -25300) is not treated as an error
+    /// so callers stay simple, but a removal that fails for any other reason is now visible in the
+    /// debug log instead of disappearing into `try?`.
+    private func removeItem(_ key: String)
+    {
+        do
+        {
+            try self.keychain.remove(key)
+        }
+        catch
+        {
+            if (error as NSError).code == -25300 { return }
+            debugLog("[Keychain] Failed to remove \(key): \(error)")
+        }
     }
 
     /// Whether the account has enough stored credentials to attempt a silent re-authentication.
