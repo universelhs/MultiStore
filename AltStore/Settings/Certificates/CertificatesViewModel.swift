@@ -446,8 +446,7 @@ class CertificatesViewModel: ObservableObject {
                     self.deleteLocalCertificate(serialNumber: certificate.serialNumber)
                     self.certificates.removeAll { $0.serialNumber == certificate.serialNumber }
                     if self.activeSerialNumber == certificate.serialNumber {
-                        Keychain.shared.signingCertificate         = nil
-                        Keychain.shared.signingCertificatePassword = nil
+                        self.clearStoredCertificates()
                         self.activeSerialNumber = nil
                     }
                     self.alertMessage = "Certificate revoked successfully."
@@ -465,8 +464,7 @@ class CertificatesViewModel: ObservableObject {
         deleteLocalCertificate(serialNumber: certificate.serialNumber)
         self.certificates.removeAll { $0.serialNumber == certificate.serialNumber }
         if self.activeSerialNumber == certificate.serialNumber {
-            Keychain.shared.signingCertificate         = nil
-            Keychain.shared.signingCertificatePassword = nil
+            self.clearStoredCertificates()
             self.activeSerialNumber = nil
         }
         self.alertMessage = "Certificate deleted locally."
@@ -482,9 +480,22 @@ class CertificatesViewModel: ObservableObject {
         self.showAlert    = true
     }
     
-    func deactivateActiveCertificate() {
+    /// Clears the signing certificate from the legacy global slot *and* from every account's
+    /// per-account slot.
+    ///
+    /// Previously only the global slot was cleared, so a certificate the user deleted or revoked
+    /// could still be read back from `account.<identifier>.signingCertificate` and silently reused
+    /// for signing — the UI said "deleted" while a usable copy remained in the keychain.
+    private func clearStoredCertificates() {
         Keychain.shared.signingCertificate         = nil
         Keychain.shared.signingCertificatePassword = nil
+
+        let accountIDs = AccountManager.shared.listAccounts().map { $0.identifier }
+        Keychain.shared.clearSigningCertificates(forAccounts: accountIDs)
+    }
+
+    func deactivateActiveCertificate() {
+        self.clearStoredCertificates()
         self.activeSerialNumber = nil
         self.alertMessage = "Local certificate deactivated."
         self.showAlert    = true
