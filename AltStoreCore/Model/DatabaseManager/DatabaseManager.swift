@@ -233,6 +233,18 @@ public extension DatabaseManager
             {
                 try context.save()
                 
+                // Signing out must clear every account's stored secrets, not only the legacy global
+                // slots that `reset(keepCertificate:)` covers. Without this loop a "sign out" left
+                // each account's password, adsid, xcode token and certificate under
+                // "account.<identifier>.*" in the keychain, so the UI claimed the user was signed
+                // out while the credentials were still readable on disk.
+                let accountRequest = NSFetchRequest<Account>(entityName: "Account")
+                let accounts = (try? context.fetch(accountRequest)) ?? []
+                for account in accounts
+                {
+                    Keychain.shared.removeCredentials(forAccount: account.identifier, keepCertificate: keepCertificate)
+                }
+                
                 Keychain.shared.reset(keepCertificate: keepCertificate)
                 
                 completionHandler(nil)
