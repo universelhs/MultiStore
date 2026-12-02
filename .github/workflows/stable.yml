@@ -73,6 +73,21 @@ jobs:
             ~/Library/Caches/org.swift.swiftpm
           key: xcode-build-cache-stable-
 
+      - name: Prepare em_proxy prebuilt (pin to 'build' tag)
+        run: |
+          set -euo pipefail
+          cd Dependencies/em_proxy
+          BASE="https://github.com/SideStore/em_proxy/releases/download/build"
+          for f in em_proxy.h em_proxy.swift libem_proxy-ios.a libem_proxy-sim.a; do
+            echo "::group::$f"
+            curl -fL --retry 3 --retry-delay 2 -o "$f" "$BASE/$f"
+            ls -l "$f"
+            echo "::endgroup::"
+          done
+          touch .skip-prebuilt-fetch-em_proxy
+          echo "--- header C symbols ---"
+          grep -E "^(int|void|bool)" em_proxy.h || true
+
       - name: Build
         id: build
         env:
